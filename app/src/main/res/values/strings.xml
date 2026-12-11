@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Mager Recorder</string>
+    <string name="a11y_desc">Mager Recorder memakai layanan aksesibilitas untuk merekam ketukan dan geseran kamu, lalu memutarnya ulang secara otomatis. Tidak ada data yang dikirim ke mana pun.</string>
+</resources>
