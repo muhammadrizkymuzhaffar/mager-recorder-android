@@ -132,6 +132,9 @@ public class MainActivity extends Activity {
             moveTaskToBack(true);
         });
         c2.addView(panelBtn);
+        Button scriptBtn = button("📜  Script & Deteksi Gambar (ala .mcr)");
+        scriptBtn.setOnClickListener(v -> startActivity(new Intent(this, ScriptActivity.class)));
+        c2.addView(scriptBtn);
 
         // 3. Pengaturan putar
         LinearLayout c3 = card(root, "3. Pengaturan Putar");
@@ -176,6 +179,7 @@ public class MainActivity extends Activity {
         c5.addView(text(
                 "• ☰ geser panel  • ⏺ rekam  • ⏹ stop  • ▶ putar makro terpilih\n"
                 + "• ◀ / ⌂ tombol Kembali / Home (ikut terekam saat merekam)\n"
+                + "• 📷 ambil gambar layar untuk IF IMAGE (menu Script)\n"
                 + "• ✕ tutup panel\n"
                 + "• Tombol VOLUME BAWAH = berhenti darurat saat merekam/memutar\n"
                 + "• Saat merekam layar sedikit kemerahan; ketukanmu tetap diteruskan ke aplikasi.\n"

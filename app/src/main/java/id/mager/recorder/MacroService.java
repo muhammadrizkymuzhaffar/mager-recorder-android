@@ -4,6 +4,7 @@ import android.accessibilityservice.AccessibilityService;
 import android.accessibilityservice.GestureDescription;
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.Bitmap;
 import android.graphics.Path;
 import android.graphics.PixelFormat;
 import android.graphics.drawable.GradientDrawable;
@@ -23,8 +24,12 @@ import android.widget.Toast;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Inti Mager Recorder: panel melayang, perekam sentuhan, dan pemutar ulang.
@@ -54,6 +59,10 @@ public class MacroService extends AccessibilityService {
     private int loopsTarget;
     private int loopsDone;
     private float speed = 1f;
+
+    private volatile boolean scriptRunning;
+    private Thread scriptThread;
+    private final Map<String, Bitmap> imgCache = new HashMap<>();
 
     // ---------------- Siklus hidup ----------------
     @Override
@@ -86,7 +95,7 @@ public class MacroService extends AccessibilityService {
     /** Tombol Volume Bawah = berhenti darurat saat merekam / memutar. */
     @Override
     protected boolean onKeyEvent(KeyEvent event) {
-        if (event.getKeyCode() == KeyEvent.KEYCODE_VOLUME_DOWN && (playing || recording)) {
+        if (event.getKeyCode() == KeyEvent.KEYCODE_VOLUME_DOWN && (playing || recording || scriptRunning)) {
             if (event.getAction() == KeyEvent.ACTION_UP) h.post(this::stopAll);
             return true;
         }
@@ -161,6 +170,7 @@ public class MacroService extends AccessibilityService {
         panel.addView(panelButton("▶", 0xFF69F0AE, v -> playSelected(300)));
         panel.addView(panelButton("◀", 0xFFFFFFFF, v -> global("back")));
         panel.addView(panelButton("⌂", 0xFFFFFFFF, v -> global("home")));
+        panel.addView(panelButton("📷", 0xFFFFFFFF, v -> captureTemplate()));
         panel.addView(panelButton("✕", 0xFFB0BEC5, v -> hidePanel()));
 
         status = new TextView(this);
@@ -211,11 +221,12 @@ public class MacroService extends AccessibilityService {
     public void stopAll() {
         if (recording) stopRecording();
         if (playing) stopPlayback();
+        if (scriptRunning) stopScript();
     }
 
     // ---------------- Merekam ----------------
     public void startRecording() {
-        if (recording || playing || wm == null) return;
+        if (recording || playing || scriptRunning || wm == null) return;
         showPanel();
         recSteps = new ArrayList<>();
         recView = new RecordView(this);
@@ -381,7 +392,7 @@ public class MacroService extends AccessibilityService {
     }
 
     public void play(MacroStore.Macro m, int loops, float spd, long initialDelay) {
-        if (recording) return;
+        if (recording || scriptRunning) return;
         showPanel();
         stopPlayback();
         playing = true;
@@ -441,5 +452,131 @@ public class MacroService extends AccessibilityService {
             }, null);
         } catch (Exception ignored) { }
         if (!ok) h.post(next);
+    }
+
+    // ---------------- Ambil gambar acuan (📷) ----------------
+    private void captureTemplate() {
+        final CaptureService cs = CaptureService.instance;
+        if (cs == null) {
+            toast("Aktifkan dulu \"📷 Izin Layar\" di menu Script");
+            try {
+                Intent i = new Intent(this, ScriptActivity.class);
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(i);
+            } catch (Exception ignored) { }
+            return;
+        }
+        if (panel != null) panel.setVisibility(View.INVISIBLE);
+        h.postDelayed(() -> new Thread(() -> {
+            Bitmap b = cs.grab();
+            final boolean ok = b != null && Scripts.savePng(Scripts.shotFile(this), b);
+            h.post(() -> {
+                if (panel != null) panel.setVisibility(View.VISIBLE);
+                if (!ok) {
+                    toast("Gagal mengambil layar, coba lagi");
+                    return;
+                }
+                Intent i = new Intent(this, CropActivity.class);
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(i);
+            });
+        }).start(), 500);
+    }
+
+    // ---------------- Script (ala .mcr) ----------------
+    public boolean isScriptRunning() { return scriptRunning; }
+
+    public void runScript(final String text, long initialDelay) {
+        if (recording || playing || scriptRunning) {
+            toast("Hentikan dulu yang sedang berjalan");
+            return;
+        }
+        final ScriptEngine.Program prog;
+        try {
+            prog = ScriptEngine.parse(text);
+        } catch (Exception e) {
+            toast("Script error: " + e.getMessage());
+            return;
+        }
+        showPanel();
+        imgCache.clear();
+        scriptRunning = true;
+        setStatus("▶ Script");
+        scriptThread = new Thread(() -> {
+            String err = null;
+            try {
+                Thread.sleep(initialDelay);
+                ScriptEngine.run(prog, this);
+            } catch (InterruptedException ignored) {
+            } catch (Exception e) {
+                err = e.getMessage();
+            }
+            final String fe = err;
+            final boolean wasRunning = scriptRunning;
+            scriptRunning = false;
+            h.post(() -> {
+                if (fe != null) {
+                    setStatus("Error");
+                    toast("Script error: " + fe);
+                } else if (wasRunning) {
+                    setStatus("Script selesai ✓");
+                }
+            });
+        });
+        scriptThread.start();
+    }
+
+    public void stopScript() {
+        if (!scriptRunning) return;
+        scriptRunning = false;
+        if (scriptThread != null) scriptThread.interrupt();
+        setStatus("Berhenti");
+        toast("Script dihentikan");
+    }
+
+    /** Lakukan sentuhan dan tunggu sampai selesai (dipanggil dari thread script). */
+    public void gestureSync(float[] xs, float[] ys, long dur) throws InterruptedException {
+        MacroStore.Step st = new MacroStore.Step();
+        st.xs = xs;
+        st.ys = ys;
+        st.duration = Math.max(1, dur);
+        final GestureDescription gd = buildGesture(st, 1f);
+        final CountDownLatch latch = new CountDownLatch(1);
+        h.post(() -> {
+            boolean ok = false;
+            try {
+                ok = dispatchGesture(gd, new GestureResultCallback() {
+                    @Override public void onCompleted(GestureDescription g) { latch.countDown(); }
+                    @Override public void onCancelled(GestureDescription g) { latch.countDown(); }
+                }, null);
+            } catch (Exception ignored) { }
+            if (!ok) latch.countDown();
+        });
+        latch.await(st.duration + 3000, TimeUnit.MILLISECONDS);
+    }
+
+    public void doGlobal(String op) {
+        final int a = "HOME".equals(op) ? GLOBAL_ACTION_HOME
+                : "RECENTS".equals(op) ? GLOBAL_ACTION_RECENTS : GLOBAL_ACTION_BACK;
+        h.post(() -> performGlobalAction(a));
+    }
+
+    /** Cari gambar acuan di layar. Mengembalikan titik tengahnya atau null. */
+    public int[] findImage(String name, int sim) {
+        CaptureService cs = CaptureService.instance;
+        if (cs == null) throw new IllegalStateException("izin rekam layar belum aktif (menu Script → 📷 Izin Layar)");
+        Bitmap tpl = imgCache.get(name);
+        if (tpl == null) {
+            tpl = Scripts.loadImage(this, name);
+            if (tpl == null) throw new IllegalStateException("gambar '" + name + "' belum ada");
+            imgCache.put(name, tpl);
+        }
+        Bitmap scr = cs.grab();
+        if (scr == null) return null;
+        try {
+            return ImageMatcher.find(scr, tpl, sim);
+        } finally {
+            scr.recycle();
+        }
     }
 }
