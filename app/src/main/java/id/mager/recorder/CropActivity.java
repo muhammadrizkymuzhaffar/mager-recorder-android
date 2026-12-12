@@ -23,6 +23,8 @@ import android.widget.Toast;
 /** Pilih area dari tangkapan layar untuk dijadikan gambar acuan IF IMAGE. */
 public class CropActivity extends Activity {
 
+    public static final String EXTRA_NAME = "name";
+
     private Bitmap shot;
     private CropView crop;
     private TextView info;
@@ -83,6 +85,11 @@ public class CropActivity extends Activity {
         }
         final EditText et = new EditText(this);
         et.setHint("contoh: tombol_ok");
+        String preset = getIntent().getStringExtra(EXTRA_NAME);
+        if (preset != null && !preset.isEmpty()) {
+            et.setText(preset);
+            et.setSelection(preset.length());
+        }
         new AlertDialog.Builder(this)
                 .setTitle("Nama gambar")
                 .setView(et)

@@ -28,6 +28,7 @@ public class ScriptActivity extends Activity {
 
     private static final int REQ_CAPTURE = 11;
     private static final int REQ_IMPORT = 12;
+    private static final int REQ_IMAGES = 13;
 
     private static final String EXAMPLE =
             "// Contoh script Mager Recorder\n"
@@ -165,7 +166,7 @@ public class ScriptActivity extends Activity {
         LinearLayout more = scrollRow(root);
         more.addView(btn("📷 Izin Layar", v -> requestCapture()));
         more.addView(btn("📥 Impor .mcr", v -> pickMcr()));
-        more.addView(btn("🖼 Gambar", v -> imagesDialog()));
+        more.addView(btn("🖼 Gambar", v -> startActivityForResult(new Intent(this, ImagesActivity.class), REQ_IMAGES)));
         more.addView(btn("❔ Bantuan", v -> new AlertDialog.Builder(this)
                 .setTitle("Bantuan Script").setMessage(HELP).setPositiveButton("OK", null).show()));
         more.addView(btn("🗑 Hapus", v -> deleteCurrent()));
@@ -320,6 +321,9 @@ public class ScriptActivity extends Activity {
                 runAfterCapture = false;
                 h.postDelayed(this::runNow, 900);
             }
+        } else if (requestCode == REQ_IMAGES && resultCode == RESULT_OK && data != null) {
+            String line = data.getStringExtra(ImagesActivity.EXTRA_INSERT);
+            if (line != null) insertLine(line);
         } else if (requestCode == REQ_IMPORT && resultCode == RESULT_OK && data != null && data.getData() != null) {
             importMcr(data.getData());
         }

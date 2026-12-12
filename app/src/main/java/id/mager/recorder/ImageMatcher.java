@@ -21,4 +21,17 @@ public class ImageMatcher {
         int[] r = MatchCore.find(sp, sw, sh, tp, tw, th, sim);
         return r == null ? null : new int[]{r[0], r[1]};
     }
+
+    /** Untuk uji: posisi & skor terbaik {x, y, skor*1000}, walau di bawah batas. */
+    public static int[] best(Bitmap screen, Bitmap tpl) {
+        int sw = screen.getWidth(), sh = screen.getHeight();
+        int tw = tpl.getWidth(), th = tpl.getHeight();
+        if (tw > sw || th > sh) return null;
+        int[] sp = new int[sw * sh];
+        screen.getPixels(sp, 0, sw, 0, 0, sw, sh);
+        int[] tp = new int[tw * th];
+        tpl.getPixels(tp, 0, tw, 0, 0, tw, th);
+        int[] r = MatchCore.find(sp, sw, sh, tp, tw, th, 1);
+        return r != null ? r : new int[]{0, 0, 0};
+    }
 }

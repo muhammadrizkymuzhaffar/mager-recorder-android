@@ -197,6 +197,10 @@ public class MacroService extends AccessibilityService {
         }
     }
 
+    public void setPanelVisible(boolean v) {
+        if (panel != null) panel.setVisibility(v ? View.VISIBLE : View.INVISIBLE);
+    }
+
     public void hidePanel() {
         stopAll();
         if (panel != null) {

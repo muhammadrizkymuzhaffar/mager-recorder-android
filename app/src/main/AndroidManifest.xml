@@ -32,6 +32,11 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity
+            android:name=".ImagesActivity"
+            android:exported="false"
+            android:launchMode="singleTop" />
+
+        <activity
             android:name=".CropActivity"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
