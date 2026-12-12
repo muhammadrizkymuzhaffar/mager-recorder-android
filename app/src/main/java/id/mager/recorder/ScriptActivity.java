@@ -36,8 +36,8 @@ public class ScriptActivity extends Activity {
             + "//    beri nama misalnya: tombol_ok\n"
             + "// 3. Tekan ▶ Jalankan\n\n"
             + "LABEL : Ulang\n"
-            + "IF IMAGE : tombol_ok : 85\n"
-            + "  TAP IMAGE : tombol_ok : 85\n"
+            + "IF IMAGE : tombol_ok : 92\n"
+            + "  TAP IMAGE : tombol_ok : 92\n"
             + "  DELAY : 500\n"
             + "ENDIF\n"
             + "DELAY : 300\n"
@@ -59,7 +59,7 @@ public class ScriptActivity extends Activity {
             + "WAIT IMAGE : gambar [: mirip%] [: batas_ms] — tunggu gambar muncul\n"
             + "STOP — berhenti\n"
             + "// komentar — diabaikan\n\n"
-            + "mirip% bawaan 85. Turunkan (mis. 75) kalau gambar tidak terdeteksi.\n"
+            + "mirip% bawaan 92. Turunkan (mis. 85) kalau gambar tidak terdeteksi.\n"
             + "Ambil gambar: tombol 📷 di panel melayang.\n"
             + "Koordinat x,y: lihat saat menandai gambar (titik tengah).\n"
             + "Berhenti darurat: tombol Volume Bawah atau ⏹ di panel.";
@@ -122,12 +122,12 @@ public class ScriptActivity extends Activity {
                 {"TAP", "TAP : 540 : 1200"},
                 {"SWIPE", "SWIPE : 540 : 1600 : 540 : 600 : 300"},
                 {"DELAY", "DELAY : 500"},
-                {"IF IMAGE", "IF IMAGE : nama_gambar : 85"},
-                {"IF NOT", "IF NOT IMAGE : nama_gambar : 85"},
+                {"IF IMAGE", "IF IMAGE : nama_gambar : 92"},
+                {"IF NOT", "IF NOT IMAGE : nama_gambar : 92"},
                 {"ELSE", "ELSE"},
                 {"ENDIF", "ENDIF"},
-                {"TAP IMAGE", "TAP IMAGE : nama_gambar : 85"},
-                {"WAIT IMAGE", "WAIT IMAGE : nama_gambar : 85 : 10000"},
+                {"TAP IMAGE", "TAP IMAGE : nama_gambar : 92"},
+                {"WAIT IMAGE", "WAIT IMAGE : nama_gambar : 92 : 10000"},
                 {"LABEL", "LABEL : Ulang"},
                 {"GOTO", "GOTO : Ulang"},
                 {"BACK", "BACK"},
@@ -246,7 +246,7 @@ public class ScriptActivity extends Activity {
         new AlertDialog.Builder(this)
                 .setTitle("Gambar tersimpan (ketuk untuk menyisipkan)")
                 .setItems(names.toArray(new String[0]), (d, i) ->
-                        insertLine("IF IMAGE : " + names.get(i) + " : 85"))
+                        insertLine("IF IMAGE : " + names.get(i) + " : 92"))
                 .setNeutralButton("Tutup", null)
                 .show();
     }
@@ -337,13 +337,16 @@ public class ScriptActivity extends Activity {
         try (InputStream in = getContentResolver().openInputStream(uri)) {
             if (in == null) throw new IllegalStateException("file kosong");
             String text = Scripts.decodeText(Scripts.readAll(in));
+            boolean bundle = McrImporter.isBundle(text);
             String converted = McrImporter.convert(this, text, base);
             nameEt.setText(Scripts.safe(base));
             codeEt.setText(converted);
             save();
             new AlertDialog.Builder(this)
                     .setTitle("Impor berhasil")
-                    .setMessage("Script \"" + Scripts.safe(base) + "\" sudah dikonversi dan gambarnya disimpan.\n\n"
+                    .setMessage(bundle
+                            ? "Script \"" + Scripts.safe(base) + "\" dan gambarnya sudah siap.\nTekan ▶ Jalankan."
+                            : "Script \"" + Scripts.safe(base) + "\" sudah dikonversi dan gambarnya disimpan.\n\n"
                             + "Ingat: gambar & koordinat dari .mcr berasal dari layar PC, "
                             + "jadi biasanya perlu diganti dengan gambar dari layar HP (📷) "
                             + "dan koordinat TAP disesuaikan.")

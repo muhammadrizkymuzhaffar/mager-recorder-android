@@ -91,7 +91,7 @@ public class CropActivity extends Activity {
                     String name = Scripts.safe(et.getText().toString());
                     Bitmap part = Bitmap.createBitmap(shot, r.left, r.top, r.width(), r.height());
                     if (Scripts.saveImage(this, name, part)) {
-                        Toast.makeText(this, "Tersimpan! Pakai di script:\nIF IMAGE : " + name + " : 85",
+                        Toast.makeText(this, "Tersimpan! Pakai di script:\nIF IMAGE : " + name + " : 92",
                                 Toast.LENGTH_LONG).show();
                         finish();
                     } else {

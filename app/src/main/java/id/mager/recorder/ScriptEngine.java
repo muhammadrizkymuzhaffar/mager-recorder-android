@@ -146,7 +146,7 @@ public class ScriptEngine {
                     break;
                 case "IF IMAGE":
                 case "IF NOT IMAGE": {
-                    boolean found = s.findImage(c.a[0], num(c, 1, 85)) != null;
+                    boolean found = s.findImage(c.a[0], num(c, 1, 92)) != null;
                     boolean cond = c.op.equals("IF IMAGE") ? found : !found;
                     if (cond) pc++;
                     else pc = (p.elseOf[pc] >= 0 ? p.elseOf[pc] : p.endOf[pc]) + 1;
@@ -156,13 +156,13 @@ public class ScriptEngine {
                     pc = p.endOf[pc] + 1;
                     break;
                 case "TAP IMAGE": {
-                    int[] at = s.findImage(c.a[0], num(c, 1, 85));
+                    int[] at = s.findImage(c.a[0], num(c, 1, 92));
                     if (at != null) s.gestureSync(new float[]{at[0]}, new float[]{at[1]}, 60);
                     pc++;
                     break;
                 }
                 case "WAIT IMAGE": {
-                    int sim = num(c, 1, 85);
+                    int sim = num(c, 1, 92);
                     long end = SystemClock.uptimeMillis() + num(c, 2, 10000);
                     while (s.isScriptRunning() && SystemClock.uptimeMillis() < end
                             && s.findImage(c.a[0], sim) == null) {

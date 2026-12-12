@@ -10,7 +10,34 @@ import java.util.Locale;
 /** Mengubah script Macro Recorder Windows (.mcr) menjadi script Mager Recorder. */
 public class McrImporter {
 
+    /** File paket Mager: baris pertama "#MAGER", berisi gambar + script siap pakai. */
+    public static boolean isBundle(String text) {
+        return text.trim().startsWith("#MAGER");
+    }
+
+    private static String convertBundle(Context ctx, String text) {
+        StringBuilder out = new StringBuilder();
+        for (String line : text.split("\\r?\\n")) {
+            String t = line.trim();
+            if (t.startsWith("#MAGER")) continue;
+            if (t.toUpperCase(Locale.US).startsWith("IMAGE DATA")) {
+                String[] p = t.split(":", -1);
+                if (p.length >= 3) {
+                    try {
+                        byte[] bytes = Base64.decode(p[2].trim(), Base64.DEFAULT);
+                        Bitmap b = decodeBmp(bytes);
+                        if (b != null) Scripts.saveImage(ctx, p[1].trim(), b);
+                    } catch (Exception ignored) { }
+                }
+                continue;
+            }
+            out.append(line).append('\n');
+        }
+        return out.toString();
+    }
+
     public static String convert(Context ctx, String text, String baseName) {
+        if (isBundle(text)) return convertBundle(ctx, text);
         String base = Scripts.safe(baseName);
         if (base.length() > 16) base = base.substring(0, 16);
         StringBuilder out = new StringBuilder();
@@ -64,7 +91,7 @@ public class McrImporter {
                         } catch (Exception ignored) { }
                     }
                     int tol = parse(p, 3, 10);
-                    int sim = Math.max(50, Math.min(98, 100 - tol));
+                    int sim = Math.max(85, Math.min(97, 95 - tol / 10));
                     if (!saved) out.append(indent).append("// (gambar gagal dibaca, ambil ulang pakai 📷)\n");
                     out.append(indent).append(op).append(" : ").append(name).append(" : ").append(sim).append('\n');
                     indent += "  ";

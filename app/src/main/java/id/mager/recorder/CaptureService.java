@@ -38,6 +38,8 @@ public class CaptureService extends Service {
     private HandlerThread thread;
     private final Object lock = new Object();
     private Image latest;
+    private Handler bg;
+    private int curW, curH, curDpi;
 
     @Override
     public IBinder onBind(Intent intent) { return null; }
@@ -82,7 +84,7 @@ public class CaptureService extends Service {
             }
             thread = new HandlerThread("mager-capture");
             thread.start();
-            Handler bg = new Handler(thread.getLooper());
+            bg = new Handler(thread.getLooper());
 
             projection.registerCallback(new MediaProjection.Callback() {
                 @Override
@@ -94,20 +96,11 @@ public class CaptureService extends Service {
             DisplayMetrics dm = new DisplayMetrics();
             ((WindowManager) getSystemService(WINDOW_SERVICE)).getDefaultDisplay().getRealMetrics(dm);
             int w = dm.widthPixels, h = dm.heightPixels;
+            curW = w;
+            curH = h;
+            curDpi = dm.densityDpi;
 
-            reader = ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 3);
-            reader.setOnImageAvailableListener(r -> {
-                Image img = null;
-                try {
-                    img = r.acquireLatestImage();
-                } catch (Exception ignored) { }
-                if (img != null) {
-                    synchronized (lock) {
-                        if (latest != null) latest.close();
-                        latest = img;
-                    }
-                }
-            }, bg);
+            reader = newReader(w, h);
 
             display = projection.createVirtualDisplay("mager", w, h, dm.densityDpi,
                     DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, reader.getSurface(), null, bg);
@@ -118,8 +111,60 @@ public class CaptureService extends Service {
         return START_NOT_STICKY;
     }
 
+    private ImageReader newReader(int w, int h) {
+        ImageReader r0 = ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 3);
+        r0.setOnImageAvailableListener(r -> {
+            Image img = null;
+            try {
+                img = r.acquireLatestImage();
+            } catch (Exception ignored) { }
+            if (img != null) {
+                synchronized (lock) {
+                    if (r != reader) {
+                        img.close();
+                        return;
+                    }
+                    if (latest != null) latest.close();
+                    latest = img;
+                }
+            }
+        }, bg);
+        return r0;
+    }
+
+    /** Kalau layar diputar (tegak <-> miring), sesuaikan ukuran rekaman. */
+    private void resizeIfNeeded() {
+        if (display == null || reader == null) return;
+        try {
+            DisplayMetrics dm = new DisplayMetrics();
+            ((WindowManager) getSystemService(WINDOW_SERVICE)).getDefaultDisplay().getRealMetrics(dm);
+            int w = dm.widthPixels, h = dm.heightPixels;
+            if (w == curW && h == curH) return;
+            ImageReader old;
+            synchronized (lock) {
+                old = reader;
+                reader = newReader(w, h);
+                if (latest != null) latest.close();
+                latest = null;
+                curW = w;
+                curH = h;
+            }
+            display.resize(w, h, curDpi);
+            display.setSurface(reader.getSurface());
+            try { old.close(); } catch (Exception ignored) { }
+            Thread.sleep(250); // tunggu gambar pertama dengan ukuran baru
+        } catch (Exception ignored) { }
+    }
+
+    @Override
+    public void onConfigurationChanged(android.content.res.Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        if (bg != null) bg.post(this::resizeIfNeeded);
+    }
+
     /** Ambil tangkapan layar terbaru (boleh dipanggil dari thread mana pun). */
     public Bitmap grab() {
+        resizeIfNeeded();
         synchronized (lock) {
             if (latest == null) return null;
             try {
@@ -128,6 +173,7 @@ public class CaptureService extends Service {
                 int ps = pl.getPixelStride();
                 int rs = pl.getRowStride();
                 int iw = latest.getWidth(), ih = latest.getHeight();
+                if (iw != curW || ih != curH) return null;
                 int[] px = new int[iw * ih];
                 int limit = buf.limit();
                 for (int y = 0; y < ih; y++) {
