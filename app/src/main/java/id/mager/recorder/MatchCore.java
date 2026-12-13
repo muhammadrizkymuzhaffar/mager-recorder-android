@@ -13,7 +13,7 @@ public class MatchCore {
         double thr = Math.max(0.3, Math.min(0.995, sim / 100.0));
 
         int min = Math.min(tw, th);
-        int f = min >= 28 ? 4 : (min >= 14 ? 2 : 1);
+        int f = Math.max(1, Math.min(4, min / 6));
 
         int csw = sw / f, csh = sh / f, ctw = tw / f, cth = th / f;
         int[] cs = f == 1 ? sp : down(sp, sw, sh, f);

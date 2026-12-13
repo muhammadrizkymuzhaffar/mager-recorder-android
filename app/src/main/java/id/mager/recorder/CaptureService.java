@@ -174,6 +174,16 @@ public class CaptureService extends Service {
                 int rs = pl.getRowStride();
                 int iw = latest.getWidth(), ih = latest.getHeight();
                 if (iw != curW || ih != curH) return null;
+                buf.rewind();
+                if (ps == 4 && rs % 4 == 0 && buf.remaining() >= rs * ih) {
+                    Bitmap full = Bitmap.createBitmap(rs / 4, ih, Bitmap.Config.ARGB_8888);
+                    full.copyPixelsFromBuffer(buf);
+                    buf.rewind();
+                    if (full.getWidth() == iw) return full;
+                    Bitmap c = Bitmap.createBitmap(full, 0, 0, iw, ih);
+                    full.recycle();
+                    return c;
+                }
                 int[] px = new int[iw * ih];
                 int limit = buf.limit();
                 for (int y = 0; y < ih; y++) {

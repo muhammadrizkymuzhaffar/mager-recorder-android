@@ -22,6 +22,12 @@ public class ImageMatcher {
         return r == null ? null : new int[]{r[0], r[1]};
     }
 
+    /** Versi cepat: piksel layar & template sudah disiapkan. */
+    public static int[] find(int[] sp, int sw, int sh, int[] tp, int tw, int th, int sim) {
+        int[] r = MatchCore.find(sp, sw, sh, tp, tw, th, sim);
+        return r == null ? null : new int[]{r[0], r[1]};
+    }
+
     /** Untuk uji: posisi & skor terbaik {x, y, skor*1000}, walau di bawah batas. */
     public static int[] best(Bitmap screen, Bitmap tpl) {
         int sw = screen.getWidth(), sh = screen.getHeight();

@@ -109,6 +109,9 @@ public class ScriptEngine {
     public static void run(Program p, MacroService s) throws InterruptedException {
         int pc = 0;
         int n = p.cmds.size();
+        String lastName = null;
+        int[] lastPos = null;
+        long lastAt = 0;
         while (s.isScriptRunning() && pc < n) {
             if (Thread.interrupted()) throw new InterruptedException();
             Cmd c = p.cmds.get(pc);
@@ -146,7 +149,11 @@ public class ScriptEngine {
                     break;
                 case "IF IMAGE":
                 case "IF NOT IMAGE": {
-                    boolean found = s.findImage(c.a[0], num(c, 1, 92)) != null;
+                    int[] pos = s.findImage(c.a[0], num(c, 1, 92));
+                    boolean found = pos != null;
+                    lastName = c.a[0];
+                    lastPos = pos;
+                    lastAt = SystemClock.uptimeMillis();
                     boolean cond = c.op.equals("IF IMAGE") ? found : !found;
                     if (cond) pc++;
                     else pc = (p.elseOf[pc] >= 0 ? p.elseOf[pc] : p.endOf[pc]) + 1;
@@ -156,7 +163,14 @@ public class ScriptEngine {
                     pc = p.endOf[pc] + 1;
                     break;
                 case "TAP IMAGE": {
-                    int[] at = s.findImage(c.a[0], num(c, 1, 92));
+                    int[] at;
+                    if (c.a[0].equals(lastName) && lastPos != null && SystemClock.uptimeMillis() - lastAt < 1500) {
+                        at = lastPos;
+                    } else {
+                        at = s.findImage(c.a[0], num(c, 1, 92));
+                    }
+                    lastName = null;
+                    lastPos = null;
                     if (at != null) s.gestureSync(new float[]{at[0]}, new float[]{at[1]}, 60);
                     pc++;
                     break;

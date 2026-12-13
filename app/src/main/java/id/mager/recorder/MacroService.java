@@ -62,7 +62,12 @@ public class MacroService extends AccessibilityService {
 
     private volatile boolean scriptRunning;
     private Thread scriptThread;
-    private final Map<String, Bitmap> imgCache = new HashMap<>();
+    private final Map<String, int[]> tplCache = new HashMap<>();
+    private final Map<String, int[]> tplSize = new HashMap<>();
+    private int[] shotPx;
+    private int shotW, shotH;
+    private long shotAt;
+    private static final long SHOT_MAX_AGE = 250;
 
     // ---------------- Siklus hidup ----------------
     @Override
@@ -503,7 +508,9 @@ public class MacroService extends AccessibilityService {
             return;
         }
         showPanel();
-        imgCache.clear();
+        tplCache.clear();
+        tplSize.clear();
+        shotPx = null;
         scriptRunning = true;
         setStatus("▶ Script");
         scriptThread = new Thread(() -> {
@@ -545,6 +552,7 @@ public class MacroService extends AccessibilityService {
         st.ys = ys;
         st.duration = Math.max(1, dur);
         final GestureDescription gd = buildGesture(st, 1f);
+        shotPx = null; // layar akan berubah setelah diketuk
         final CountDownLatch latch = new CountDownLatch(1);
         h.post(() -> {
             boolean ok = false;
@@ -569,18 +577,30 @@ public class MacroService extends AccessibilityService {
     public int[] findImage(String name, int sim) {
         CaptureService cs = CaptureService.instance;
         if (cs == null) throw new IllegalStateException("izin rekam layar belum aktif (menu Script → 📷 Izin Layar)");
-        Bitmap tpl = imgCache.get(name);
-        if (tpl == null) {
-            tpl = Scripts.loadImage(this, name);
+        int[] tp = tplCache.get(name);
+        if (tp == null) {
+            Bitmap tpl = Scripts.loadImage(this, name);
             if (tpl == null) throw new IllegalStateException("gambar '" + name + "' belum ada");
-            imgCache.put(name, tpl);
+            tp = new int[tpl.getWidth() * tpl.getHeight()];
+            tpl.getPixels(tp, 0, tpl.getWidth(), 0, 0, tpl.getWidth(), tpl.getHeight());
+            tplCache.put(name, tp);
+            tplSize.put(name, new int[]{tpl.getWidth(), tpl.getHeight()});
+            tpl.recycle();
         }
-        Bitmap scr = cs.grab();
-        if (scr == null) return null;
-        try {
-            return ImageMatcher.find(scr, tpl, sim);
-        } finally {
+        int[] ts = tplSize.get(name);
+        long now = SystemClock.uptimeMillis();
+        if (shotPx == null || now - shotAt > SHOT_MAX_AGE) {
+            Bitmap scr = cs.grab();
+            if (scr == null) return null;
+            shotW = scr.getWidth();
+            shotH = scr.getHeight();
+            int[] px = new int[shotW * shotH];
+            scr.getPixels(px, 0, shotW, 0, 0, shotW, shotH);
             scr.recycle();
+            shotPx = px;
+            shotAt = SystemClock.uptimeMillis();
         }
+        return ImageMatcher.find(shotPx, shotW, shotH, tp, ts[0], ts[1], sim);
     }
+
 }
