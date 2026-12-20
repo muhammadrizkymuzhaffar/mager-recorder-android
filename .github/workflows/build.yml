@@ -2,7 +2,11 @@ name: Build APK Mager Recorder
 
 on:
   push:
+    branches: [main]
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -24,3 +28,14 @@ jobs:
         with:
           name: MagerRecorder-APK
           path: MagerRecorder.apk
+      - name: Terbitkan Release "latest" (untuk auto update)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          CODE=$(grep -m1 versionCode app/build.gradle | awk '{print $2}')
+          NAME=$(grep -m1 versionName app/build.gradle | sed "s/.*'\(.*\)'.*/\1/")
+          echo "$CODE" > version.txt
+          gh release delete latest -y --cleanup-tag || true
+          gh release create latest MagerRecorder.apk version.txt \
+            --title "Mager Recorder $NAME" \
+            --notes "versionCode $CODE (otomatis dari GitHub Actions)"

@@ -94,6 +94,15 @@ public class MainActivity extends Activity {
         TextView hs = Ui.text(this, "Rekam sekali, putar ulang sepuasnya.", 14, 0xDDFFFFFF, false);
         hs.setPadding(0, dp(4), 0, 0);
         head.addView(hs);
+        LinearLayout hr = Ui.row(this);
+        hr.setPadding(0, dp(12), 0, 0);
+        TextView ver = Ui.text(this, "Versi " + Updater.localName(this), 12, 0xCCFFFFFF, false);
+        hr.addView(ver, Ui.weight(1f));
+        TextView upd = Ui.button(this, "🔄 Cek Update", 0x33FFFFFF, 0xFFFFFFFF, v -> Updater.check(this, false));
+        upd.setTextSize(13);
+        upd.setMinHeight(dp(40));
+        hr.addView(upd);
+        head.addView(hr);
         c.addView(head, Ui.fullWidth(this, 12));
 
         // ---- status layanan ----
@@ -214,6 +223,7 @@ public class MainActivity extends Activity {
         root.addView(bottom, Ui.fullWidth(this, 0));
 
         setContentView(root);
+        if (savedInstanceState == null) Updater.check(this, true); // cek diam-diam saat dibuka
     }
 
     @Override
