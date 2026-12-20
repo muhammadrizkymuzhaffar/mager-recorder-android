@@ -5,6 +5,8 @@ import android.accessibilityservice.GestureDescription;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
+import android.graphics.Color;
+import android.graphics.Typeface;
 import android.graphics.Path;
 import android.graphics.PixelFormat;
 import android.graphics.drawable.GradientDrawable;
@@ -117,21 +119,93 @@ public class MacroService extends AccessibilityService {
 
     private void setStatus(String s) {
         if (status != null) status.setText(s);
+        updateBubble();
     }
 
     public boolean isRecording() { return recording; }
     public boolean isPlaying() { return playing; }
 
-    // ---------------- Panel melayang ----------------
-    private TextView panelButton(String label, int color, View.OnClickListener l) {
+    // ---------------- Panel melayang (bulatan kecil + tombol lipat) ----------------
+    private TextView bubble;
+    private LinearLayout bar;
+    private boolean expanded;
+
+    private boolean busy() {
+        return recording || playing || scriptRunning;
+    }
+
+    private GradientDrawable circle(int color) {
+        GradientDrawable g = new GradientDrawable();
+        g.setShape(GradientDrawable.OVAL);
+        g.setColor(color);
+        g.setStroke(dp(2), 0x66FFFFFF);
+        return g;
+    }
+
+    /** Ubah tampilan bulatan sesuai keadaan: diam / merekam / berjalan. */
+    private void updateBubble() {
+        if (bubble == null) return;
+        if (recording) {
+            bubble.setText("■");
+            bubble.setBackground(circle(0xEEE53935));
+        } else if (playing || scriptRunning) {
+            bubble.setText("■");
+            bubble.setBackground(circle(0xEEE53935));
+        } else {
+            bubble.setText(expanded ? "✕" : "Z");
+            bubble.setBackground(circle(0xE6263238));
+        }
+        if (busy() && expanded) setExpanded(false);
+    }
+
+    private TextView barButton(String label, int color, String desc, View.OnClickListener l) {
         TextView t = new TextView(this);
         t.setText(label);
-        t.setTextSize(20);
+        t.setTextSize(17);
         t.setTextColor(color);
         t.setGravity(Gravity.CENTER);
-        t.setPadding(dp(9), dp(6), dp(9), dp(6));
-        if (l != null) t.setOnClickListener(l);
+        t.setContentDescription(desc);
+        t.setOnClickListener(v -> {
+            setExpanded(false);
+            l.onClick(v);
+        });
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(40), dp(40));
+        t.setLayoutParams(lp);
         return t;
+    }
+
+    private int screenW() {
+        return getResources().getDisplayMetrics().widthPixels;
+    }
+
+    private boolean onRightSide() {
+        return panelLp != null && panelLp.x + dp(22) > screenW() / 2;
+    }
+
+    private void setExpanded(boolean e) {
+        if (panel == null || bar == null) return;
+        expanded = e && !busy();
+        bar.setVisibility(expanded ? View.VISIBLE : View.GONE);
+        if (status != null) status.setVisibility(expanded ? View.VISIBLE : View.GONE);
+        boolean right = onRightSide();
+        panel.setLayoutDirection(right ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(expanded ? 0xE6263238 : 0x00000000);
+        bg.setCornerRadius(dp(26));
+        panel.setBackground(bg);
+        panel.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED);
+        if (right) panelLp.x = Math.max(0, screenW() - panel.getMeasuredWidth() - dp(4));
+        try { wm.updateViewLayout(panel, panelLp); } catch (Exception ignored) { }
+        if (bubble != null && !busy()) bubble.setText(expanded ? "✕" : "Z");
+    }
+
+    /** Tempelkan bulatan ke tepi kiri/kanan terdekat. */
+    private void snapToEdge() {
+        if (panel == null) return;
+        panel.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED);
+        int w = panel.getMeasuredWidth();
+        panelLp.x = (panelLp.x + w / 2 > screenW() / 2) ? Math.max(0, screenW() - w - dp(4)) : dp(4);
+        try { wm.updateViewLayout(panel, panelLp); } catch (Exception ignored) { }
     }
 
     public void showPanel() {
@@ -139,16 +213,19 @@ public class MacroService extends AccessibilityService {
         panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.HORIZONTAL);
         panel.setGravity(Gravity.CENTER_VERTICAL);
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(0xE6202833);
-        bg.setCornerRadius(dp(26));
-        panel.setBackground(bg);
-        panel.setPadding(dp(6), dp(2), dp(6), dp(2));
+        panel.setPadding(dp(3), dp(3), dp(3), dp(3));
 
-        TextView handle = panelButton("☰", 0xFFB0BEC5, null);
-        handle.setOnTouchListener(new View.OnTouchListener() {
+        bubble = new TextView(this);
+        bubble.setTextColor(Color.WHITE);
+        bubble.setTextSize(18);
+        bubble.setTypeface(Typeface.DEFAULT_BOLD);
+        bubble.setGravity(Gravity.CENTER);
+        bubble.setLayoutParams(new LinearLayout.LayoutParams(dp(44), dp(44)));
+        bubble.setContentDescription("Mager Recorder");
+        bubble.setOnTouchListener(new View.OnTouchListener() {
             int startX, startY;
             float downX, downY;
+            boolean moved;
 
             @Override
             public boolean onTouch(View v, MotionEvent e) {
@@ -158,30 +235,52 @@ public class MacroService extends AccessibilityService {
                         startY = panelLp.y;
                         downX = e.getRawX();
                         downY = e.getRawY();
+                        moved = false;
                         return true;
                     case MotionEvent.ACTION_MOVE:
-                        panelLp.x = startX + (int) (e.getRawX() - downX);
-                        panelLp.y = startY + (int) (e.getRawY() - downY);
-                        try { wm.updateViewLayout(panel, panelLp); } catch (Exception ignored) { }
+                        float dx = e.getRawX() - downX, dy = e.getRawY() - downY;
+                        if (!moved && Math.hypot(dx, dy) > dp(8)) {
+                            moved = true;
+                            if (expanded) setExpanded(false);
+                        }
+                        if (moved) {
+                            panelLp.x = startX + (int) dx;
+                            panelLp.y = startY + (int) dy;
+                            try { wm.updateViewLayout(panel, panelLp); } catch (Exception ignored) { }
+                        }
+                        return true;
+                    case MotionEvent.ACTION_UP:
+                        if (moved) {
+                            snapToEdge();
+                        } else if (busy()) {
+                            stopAll();          // ketuk saat berjalan = berhenti
+                        } else {
+                            setExpanded(!expanded);
+                        }
                         return true;
                     default:
                         return true;
                 }
             }
         });
-        panel.addView(handle);
-        panel.addView(panelButton("⏺", 0xFFFF5252, v -> startRecording()));
-        panel.addView(panelButton("⏹", 0xFFFFFFFF, v -> stopAll()));
-        panel.addView(panelButton("▶", 0xFF69F0AE, v -> playSelected(300)));
-        panel.addView(panelButton("◀", 0xFFFFFFFF, v -> global("back")));
-        panel.addView(panelButton("⌂", 0xFFFFFFFF, v -> global("home")));
-        panel.addView(panelButton("📷", 0xFFFFFFFF, v -> captureTemplate()));
-        panel.addView(panelButton("✕", 0xFFB0BEC5, v -> hidePanel()));
+        panel.addView(bubble);
+
+        bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setPadding(dp(4), 0, dp(4), 0);
+        bar.addView(barButton("⏺", 0xFFFF6E6E, "Rekam", v -> startRecording()));
+        bar.addView(barButton("▶", 0xFF69F0AE, "Putar makro", v -> playSelected(300)));
+        bar.addView(barButton("📷", 0xFFFFFFFF, "Ambil gambar", v -> captureTemplate()));
+        bar.addView(barButton("◀", 0xFFFFFFFF, "Kembali", v -> global("back")));
+        bar.addView(barButton("⌂", 0xFFFFFFFF, "Home", v -> global("home")));
+        bar.addView(barButton("⏏", 0xFFB0BEC5, "Tutup panel", v -> hidePanel()));
+        panel.addView(bar);
 
         status = new TextView(this);
-        status.setTextColor(0xFFECEFF1);
+        status.setTextColor(0xFFCFD8DC);
         status.setTextSize(11);
-        status.setPadding(dp(4), 0, dp(8), 0);
+        status.setPadding(dp(2), 0, dp(10), 0);
         status.setText("Siap");
         panel.addView(status);
 
@@ -192,12 +291,19 @@ public class MacroService extends AccessibilityService {
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
                 PixelFormat.TRANSLUCENT);
         panelLp.gravity = Gravity.TOP | Gravity.START;
-        panelLp.x = dp(8);
-        panelLp.y = dp(140);
+        panelLp.x = dp(4);
+        panelLp.y = dp(160);
+        panelLp.alpha = 0.92f;
+        expanded = false;
+        bar.setVisibility(View.GONE);
+        status.setVisibility(View.GONE);
+        updateBubble();
         try {
             wm.addView(panel, panelLp);
         } catch (Exception e) {
             panel = null;
+            bubble = null;
+            bar = null;
             toast("Gagal menampilkan panel");
         }
     }
@@ -212,6 +318,8 @@ public class MacroService extends AccessibilityService {
             try { wm.removeView(panel); } catch (Exception ignored) { }
             panel = null;
             status = null;
+            bubble = null;
+            bar = null;
         }
     }
 

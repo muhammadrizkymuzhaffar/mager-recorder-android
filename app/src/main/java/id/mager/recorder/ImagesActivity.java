@@ -41,12 +41,10 @@ public class ImagesActivity extends Activity {
         return Math.round(v * getResources().getDisplayMetrics().density);
     }
 
-    private Button btn(String t, android.view.View.OnClickListener l) {
-        Button b = new Button(this);
-        b.setText(t);
-        b.setAllCaps(false);
-        b.setTextSize(12);
-        b.setOnClickListener(l);
+    private TextView btn(String t, android.view.View.OnClickListener l) {
+        TextView b = Ui.chip(this, t, l);
+        b.setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(42)));
+        Ui.gap(b, 0, 8);
         return b;
     }
 
@@ -58,9 +56,10 @@ public class ImagesActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setTitle("Gambar (IF IMAGE)");
+        getWindow().setStatusBarColor(Ui.PRIMARY);
 
         ScrollView sv = new ScrollView(this);
-        sv.setBackgroundColor(0xFFF1F4F7);
+        sv.setBackgroundColor(Ui.BG);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(12), dp(12), dp(12), dp(24));
@@ -74,9 +73,9 @@ public class ImagesActivity extends Activity {
         info.setTextSize(13);
         root.addView(info);
 
-        Button add = btn("📷  Ambil Gambar Baru", v -> startCapture("new"));
-        add.setTextSize(15);
-        root.addView(add);
+        TextView add = Ui.button(this, "📷  Ambil Gambar Baru", Ui.PRIMARY, 0xFFFFFFFF, v -> startCapture("new"));
+        add.setTextSize(16);
+        root.addView(add, Ui.fullWidth(this, 12));
 
         list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
@@ -126,7 +125,7 @@ public class ImagesActivity extends Activity {
             card.setPadding(dp(12), dp(10), dp(12), dp(6));
             GradientDrawable bg = new GradientDrawable();
             bg.setColor(Color.WHITE);
-            bg.setCornerRadius(dp(12));
+            bg.setCornerRadius(dp(18));
             card.setBackground(bg);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -156,6 +155,8 @@ public class ImagesActivity extends Activity {
             card.addView(top);
 
             HorizontalScrollView hs = new HorizontalScrollView(this);
+            hs.setHorizontalScrollBarEnabled(false);
+            hs.setPadding(0, dp(10), 0, dp(4));
             LinearLayout row = new LinearLayout(this);
             hs.addView(row);
             row.addView(btn("📷 Ambil Ulang", v -> startCapture("retake:" + n)));

@@ -3,8 +3,6 @@ package id.mager.recorder;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
-import android.graphics.Typeface;
-import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -16,7 +14,6 @@ import android.view.Gravity;
 import android.view.View;
 import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
-import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -33,77 +30,83 @@ public class MainActivity extends Activity {
 
     private final Handler h = new Handler(Looper.getMainLooper());
     private LinearLayout listBox;
-    private TextView svcStatus;
+    private LinearLayout statusCard;
+    private TextView statusTitle, statusSub, statusBtn;
 
-    private int dp(int v) {
-        return Math.round(v * getResources().getDisplayMetrics().density);
+    private int dp(int v) { return Ui.dp(this, v); }
+
+    private void toast(String s) { Toast.makeText(this, s, Toast.LENGTH_SHORT).show(); }
+
+    private MacroService service() {
+        MacroService s = MacroService.instance;
+        if (s == null) toast("Aktifkan layanan Mager Recorder dulu (kotak paling atas)");
+        return s;
     }
 
-    private LinearLayout card(LinearLayout parent, String title) {
-        LinearLayout c = new LinearLayout(this);
-        c.setOrientation(LinearLayout.VERTICAL);
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(0xFFFFFFFF);
-        bg.setCornerRadius(dp(14));
-        c.setBackground(bg);
-        c.setPadding(dp(16), dp(14), dp(16), dp(14));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        lp.bottomMargin = dp(12);
-        parent.addView(c, lp);
-        TextView t = new TextView(this);
-        t.setText(title);
-        t.setTextSize(16);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
-        t.setTextColor(0xFF263238);
-        t.setPadding(0, 0, 0, dp(8));
-        c.addView(t);
-        return c;
-    }
-
-    private Button button(String text) {
-        Button b = new Button(this);
-        b.setText(text);
-        b.setAllCaps(false);
-        b.setTextSize(14);
-        return b;
-    }
-
-    private TextView text(String s, int sizeSp, int color) {
-        TextView t = new TextView(this);
-        t.setText(s);
-        t.setTextSize(sizeSp);
-        t.setTextColor(color);
+    /** Ubin menu besar: ikon + judul + keterangan. */
+    private LinearLayout tile(String icon, String title, String sub, int bg, int fg, View.OnClickListener l) {
+        LinearLayout t = new LinearLayout(this);
+        t.setOrientation(LinearLayout.VERTICAL);
+        t.setPadding(dp(16), dp(16), dp(16), dp(16));
+        t.setBackground(new android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(0x22000000), Ui.round(bg, dp(18)), null));
+        t.setClickable(true);
+        t.setOnClickListener(l);
+        t.setMinimumHeight(dp(110));
+        t.addView(Ui.text(this, icon, 26, fg, false));
+        TextView tt = Ui.text(this, title, 16, fg, true);
+        tt.setPadding(0, dp(6), 0, 0);
+        t.addView(tt);
+        TextView ts = Ui.text(this, sub, 12, (fg & 0x00FFFFFF) | 0xAA000000, false);
+        t.addView(ts);
         return t;
     }
 
-    private void toast(String s) {
-        Toast.makeText(this, s, Toast.LENGTH_SHORT).show();
+    private TextView section(String s) {
+        TextView t = Ui.text(this, s, 14, Ui.MUTED, true);
+        t.setPadding(dp(4), dp(18), 0, dp(8));
+        return t;
     }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        ScrollView sv = new ScrollView(this);
-        sv.setBackgroundColor(0xFFF1F4F7);
+        getWindow().setStatusBarColor(Ui.PRIMARY);
+        if (getActionBar() != null) getActionBar().hide();
+
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(16), dp(16), dp(16), dp(24));
-        sv.addView(root);
+        root.setBackgroundColor(Ui.BG);
 
-        TextView title = text("😴 Mager Recorder", 26, 0xFF263238);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
-        root.addView(title);
-        TextView sub = text("Rekam ketukan & geseran sekali, putar ulang sepuasnya.", 14, 0xFF607D8B);
-        sub.setPadding(0, dp(2), 0, dp(14));
-        root.addView(sub);
+        ScrollView sv = new ScrollView(this);
+        LinearLayout c = new LinearLayout(this);
+        c.setOrientation(LinearLayout.VERTICAL);
+        c.setPadding(dp(16), 0, dp(16), dp(16));
+        sv.addView(c);
+        root.addView(sv, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
-        // 1. Layanan
-        LinearLayout c1 = card(root, "1. Izin Layanan");
-        svcStatus = text("", 14, 0xFF37474F);
-        c1.addView(svcStatus);
-        Button svcBtn = button("Buka Pengaturan Aksesibilitas");
-        svcBtn.setOnClickListener(v -> {
+        // ---- header ----
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.VERTICAL);
+        head.setBackground(Ui.round(Ui.PRIMARY, dp(24)));
+        head.setPadding(dp(20), dp(22), dp(20), dp(22));
+        head.addView(Ui.text(this, "😴 Mager Recorder", 26, 0xFFFFFFFF, true));
+        TextView hs = Ui.text(this, "Rekam sekali, putar ulang sepuasnya.", 14, 0xDDFFFFFF, false);
+        hs.setPadding(0, dp(4), 0, 0);
+        head.addView(hs);
+        c.addView(head, Ui.fullWidth(this, 12));
+
+        // ---- status layanan ----
+        statusCard = Ui.card(this);
+        LinearLayout sr = Ui.row(this);
+        LinearLayout st = new LinearLayout(this);
+        st.setOrientation(LinearLayout.VERTICAL);
+        statusTitle = Ui.text(this, "", 16, Ui.TEXT, true);
+        statusSub = Ui.text(this, "", 13, Ui.MUTED, false);
+        st.addView(statusTitle);
+        st.addView(statusSub);
+        sr.addView(st, Ui.weight(1f));
+        statusBtn = Ui.button(this, "Aktifkan", Ui.PRIMARY, 0xFFFFFFFF, v -> {
             try {
                 startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
                 toast("Cari \"Mager Recorder\" lalu aktifkan");
@@ -111,52 +114,64 @@ public class MainActivity extends Activity {
                 toast("Buka Setelan > Aksesibilitas secara manual");
             }
         });
-        c1.addView(svcBtn);
+        statusBtn.setMinHeight(dp(44));
+        sr.addView(statusBtn);
+        statusCard.addView(sr);
+        c.addView(statusCard, Ui.fullWidth(this, 12));
 
-        // 2. Kontrol
-        LinearLayout c2 = card(root, "2. Kontrol");
-        Button recBtn = button("⏺  Mulai Rekam");
-        recBtn.setOnClickListener(v -> {
-            MacroService s = MacroService.instance;
-            if (s == null) { toast("Aktifkan layanan dulu (langkah 1)"); return; }
+        // ---- menu utama (ubin besar) ----
+        c.addView(section("MENU"));
+        LinearLayout g1 = Ui.row(this);
+        LinearLayout tScript = tile("📜", "Script", "Deteksi gambar (.mcr)", Ui.PRIMARY, 0xFFFFFFFF,
+                v -> startActivity(new Intent(this, ScriptActivity.class)));
+        g1.addView(tScript, Ui.weight(1f));
+        LinearLayout tImg = tile("🖼", "Gambar", "Ambil & uji gambar", Ui.CARD, Ui.TEXT,
+                v -> startActivity(new Intent(this, ImagesActivity.class)));
+        g1.addView(tImg, Ui.weight(1f));
+        Ui.gap(tImg, 10, 0);
+        c.addView(g1);
+
+        LinearLayout g2 = Ui.row(this);
+        LinearLayout tRec = tile("⏺", "Rekam", "Rekam ketukan", Ui.CARD, Ui.TEXT, v -> {
+            MacroService s = service();
+            if (s == null) return;
             s.showPanel();
             moveTaskToBack(true);
             h.postDelayed(() -> { if (MacroService.instance != null) MacroService.instance.startRecording(); }, 800);
         });
-        c2.addView(recBtn);
-        Button panelBtn = button("🪟  Tampilkan Panel Melayang");
-        panelBtn.setOnClickListener(v -> {
-            MacroService s = MacroService.instance;
-            if (s == null) { toast("Aktifkan layanan dulu (langkah 1)"); return; }
+        g2.addView(tRec, Ui.weight(1f));
+        LinearLayout tPanel = tile("🫧", "Panel", "Bulatan melayang", Ui.CARD, Ui.TEXT, v -> {
+            MacroService s = service();
+            if (s == null) return;
             s.showPanel();
             moveTaskToBack(true);
         });
-        c2.addView(panelBtn);
-        Button scriptBtn = button("📜  Script & Deteksi Gambar (ala .mcr)");
-        scriptBtn.setOnClickListener(v -> startActivity(new Intent(this, ScriptActivity.class)));
-        c2.addView(scriptBtn);
+        g2.addView(tPanel, Ui.weight(1f));
+        Ui.gap(tPanel, 10, 0);
+        c.addView(g2, Ui.fullWidth(this, 10));
 
-        // 3. Pengaturan putar
-        LinearLayout c3 = card(root, "3. Pengaturan Putar");
-        c3.addView(text("Ulangi berapa kali? (0 = tanpa batas)", 13, 0xFF607D8B));
+        // ---- pengaturan putar ----
+        c.addView(section("PENGATURAN PUTAR MAKRO"));
+        LinearLayout set = Ui.card(this);
+        set.addView(Ui.text(this, "Ulangi berapa kali? (0 = tanpa batas)", 13, Ui.MUTED, false));
         EditText loops = new EditText(this);
         loops.setInputType(InputType.TYPE_CLASS_NUMBER);
         loops.setText(String.valueOf(MacroStore.getLoops(this)));
         loops.addTextChangedListener(new TextWatcher() {
-            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
-            @Override public void onTextChanged(CharSequence s, int a, int b, int c) { }
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int cc) { }
+            @Override public void onTextChanged(CharSequence s, int a, int b, int cc) { }
             @Override public void afterTextChanged(Editable e) {
                 try {
                     MacroStore.setLoops(MainActivity.this, Integer.parseInt(e.toString().trim()));
                 } catch (NumberFormatException ignored) { }
             }
         });
-        c3.addView(loops);
-        c3.addView(text("Kecepatan putar", 13, 0xFF607D8B));
+        set.addView(loops);
+        TextView spL = Ui.text(this, "Kecepatan putar", 13, Ui.MUTED, false);
+        spL.setPadding(0, dp(8), 0, 0);
+        set.addView(spL);
         Spinner speed = new Spinner(this);
-        ArrayAdapter<String> ad = new ArrayAdapter<>(this,
-                android.R.layout.simple_spinner_dropdown_item, SPEED_LABELS);
-        speed.setAdapter(ad);
+        speed.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, SPEED_LABELS));
         float cur = MacroStore.getSpeed(this);
         for (int i = 0; i < SPEEDS.length; i++) if (Math.abs(SPEEDS[i] - cur) < 0.01f) speed.setSelection(i);
         speed.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
@@ -165,28 +180,40 @@ public class MainActivity extends Activity {
             }
             @Override public void onNothingSelected(AdapterView<?> p) { }
         });
-        c3.addView(speed);
+        set.addView(speed);
+        c.addView(set);
 
-        // 4. Daftar makro
-        LinearLayout c4 = card(root, "4. Daftar Makro");
-        c4.addView(text("Ketuk nama makro untuk memilihnya (dipakai tombol ▶ di panel).", 12, 0xFF90A4AE));
+        // ---- daftar makro ----
+        c.addView(section("MAKRO REKAMAN"));
         listBox = new LinearLayout(this);
         listBox.setOrientation(LinearLayout.VERTICAL);
-        c4.addView(listBox);
+        c.addView(listBox);
 
-        // 5. Cara pakai
-        LinearLayout c5 = card(root, "Cara Pakai");
-        c5.addView(text(
-                "• ☰ geser panel  • ⏺ rekam  • ⏹ stop  • ▶ putar makro terpilih\n"
-                + "• ◀ / ⌂ tombol Kembali / Home (ikut terekam saat merekam)\n"
-                + "• 📷 ambil gambar layar untuk IF IMAGE (menu Script)\n"
-                + "• ✕ tutup panel\n"
-                + "• Tombol VOLUME BAWAH = berhenti darurat saat merekam/memutar\n"
-                + "• Saat merekam layar sedikit kemerahan; ketukanmu tetap diteruskan ke aplikasi.\n"
-                + "• Taruh panel di pojok yang tidak ikut diketuk makro.",
-                13, 0xFF455A64));
+        // ---- cara pakai ----
+        c.addView(section("CARA PAKAI PANEL"));
+        LinearLayout help = Ui.card(this);
+        help.addView(Ui.text(this,
+                "• Bulatan melayang: ketuk untuk buka/tutup tombol, geser untuk pindah (menempel ke tepi).\n"
+                + "• Saat script/rekaman berjalan, bulatan berubah MERAH ■ — ketuk untuk BERHENTI.\n"
+                + "• Tombol Volume Bawah juga menghentikan.\n"
+                + "• Tombol di panel: ⏺ rekam · ▶ putar makro · 📷 ambil gambar · ◀ kembali · ⌂ home · ⏏ tutup panel.",
+                13, Ui.TEXT, false));
+        c.addView(help);
 
-        setContentView(sv);
+        // ---- bar bawah (jempol) ----
+        LinearLayout bottom = Ui.bottomBar(this);
+        LinearLayout br = Ui.row(this);
+        TextView bRec = Ui.button(this, "⏺ Rekam", Ui.RED_SOFT, Ui.RED, v -> tRec.performClick());
+        br.addView(bRec, Ui.weight(1f));
+        TextView bScript = Ui.button(this, "📜  Buka Script", Ui.PRIMARY, 0xFFFFFFFF,
+                v -> startActivity(new Intent(this, ScriptActivity.class)));
+        bScript.setTextSize(16);
+        br.addView(bScript, Ui.weight(1.6f));
+        Ui.gap(bScript, 10, 0);
+        bottom.addView(br);
+        root.addView(bottom, Ui.fullWidth(this, 0));
+
+        setContentView(root);
     }
 
     @Override
@@ -197,14 +224,17 @@ public class MainActivity extends Activity {
 
     private void refresh() {
         boolean on = MacroService.instance != null;
-        svcStatus.setText(on ? "✅ Layanan aktif — siap dipakai" : "⚠️ Layanan belum aktif");
-        svcStatus.setTextColor(on ? 0xFF2E7D32 : 0xFFC62828);
+        statusTitle.setText(on ? "✅ Layanan aktif" : "⚠️ Layanan belum aktif");
+        statusTitle.setTextColor(on ? Ui.GREEN : Ui.RED);
+        statusSub.setText(on ? "Siap dipakai" : "Ketuk Aktifkan, lalu nyalakan Mager Recorder");
+        statusBtn.setVisibility(on ? View.GONE : View.VISIBLE);
+        statusCard.setBackground(Ui.round(on ? Ui.GREEN_SOFT : Ui.RED_SOFT, dp(18)));
 
         listBox.removeAllViews();
         final List<MacroStore.Macro> all = MacroStore.load(this);
         if (all.isEmpty()) {
-            TextView e = text("Belum ada makro. Tekan \"Mulai Rekam\".", 14, 0xFF90A4AE);
-            e.setPadding(0, dp(10), 0, dp(4));
+            LinearLayout e = Ui.card(this);
+            e.addView(Ui.text(this, "Belum ada makro. Tekan ⏺ Rekam.", 14, Ui.MUTED, false));
             listBox.addView(e);
             return;
         }
@@ -212,34 +242,26 @@ public class MainActivity extends Activity {
         long selId = selected != null ? selected.id : -1;
         for (int i = all.size() - 1; i >= 0; i--) {
             final MacroStore.Macro m = all.get(i);
-            LinearLayout row = new LinearLayout(this);
-            row.setOrientation(LinearLayout.VERTICAL);
-            row.setPadding(dp(12), dp(10), dp(12), dp(6));
-            GradientDrawable bg = new GradientDrawable();
-            bg.setCornerRadius(dp(10));
-            bg.setColor(m.id == selId ? 0xFFE3F2FD : 0xFFF7F9FA);
-            bg.setStroke(dp(1), m.id == selId ? 0xFF42A5F5 : 0xFFE0E0E0);
-            row.setBackground(bg);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-            lp.topMargin = dp(8);
-            listBox.addView(row, lp);
+            boolean sel = m.id == selId;
+            LinearLayout row = Ui.card(this);
+            if (sel) row.setBackground(Ui.round(Ui.PRIMARY_SOFT, dp(18)));
+            listBox.addView(row, Ui.fullWidth(this, 8));
 
-            TextView name = text((m.id == selId ? "✔ " : "") + m.name, 15, 0xFF263238);
-            name.setTypeface(Typeface.DEFAULT_BOLD);
-            row.addView(name);
-            row.addView(text(m.steps.size() + " langkah · " + MacroStore.formatMs(m.totalMs()), 12, 0xFF78909C));
+            row.addView(Ui.text(this, (sel ? "✔ " : "") + m.name, 15, Ui.TEXT, true));
+            row.addView(Ui.text(this, m.steps.size() + " langkah · " + MacroStore.formatMs(m.totalMs()), 12, Ui.MUTED, false));
 
-            LinearLayout btns = new LinearLayout(this);
-            btns.setOrientation(LinearLayout.HORIZONTAL);
+            LinearLayout btns = Ui.row(this);
             btns.setGravity(Gravity.END);
-            Button play = button("▶ Putar");
-            Button edit = button("✎ Edit");
-            Button del = button("🗑 Hapus");
-            btns.addView(play);
-            btns.addView(edit);
-            btns.addView(del);
-            row.addView(btns);
+            TextView play = Ui.button(this, "▶ Putar", Ui.GREEN, 0xFFFFFFFF, null);
+            TextView edit = Ui.button(this, "✎", Ui.GRAY_SOFT, Ui.TEXT, null);
+            TextView del = Ui.button(this, "🗑", Ui.GRAY_SOFT, Ui.TEXT, null);
+            for (TextView b : new TextView[]{play, edit, del}) b.setMinHeight(dp(44));
+            btns.addView(play, Ui.weight(2f));
+            btns.addView(edit, Ui.weight(1f));
+            Ui.gap(edit, 8, 0);
+            btns.addView(del, Ui.weight(1f));
+            Ui.gap(del, 8, 0);
+            row.addView(btns, Ui.fullWidth(this, 10));
 
             row.setOnClickListener(v -> {
                 MacroStore.setSelected(this, m.id);
@@ -247,8 +269,8 @@ public class MainActivity extends Activity {
             });
             play.setOnClickListener(v -> {
                 MacroStore.setSelected(this, m.id);
-                MacroService s = MacroService.instance;
-                if (s == null) { toast("Aktifkan layanan dulu (langkah 1)"); return; }
+                MacroService s = service();
+                if (s == null) return;
                 s.showPanel();
                 s.playSelected(1200);
                 moveTaskToBack(true);

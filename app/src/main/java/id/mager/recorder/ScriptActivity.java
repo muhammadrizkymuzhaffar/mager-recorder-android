@@ -18,6 +18,7 @@ import android.widget.Button;
 import android.widget.EditText;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import java.io.InputStream;
@@ -99,77 +100,113 @@ public class ScriptActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        setTitle("Script (ala .mcr)");
+        setTitle("Script");
+        getWindow().setStatusBarColor(Ui.PRIMARY);
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(10), dp(8), dp(10), dp(8));
+        root.setBackgroundColor(Ui.BG);
 
-        LinearLayout top = new LinearLayout(this);
-        top.setGravity(Gravity.CENTER_VERTICAL);
+        // ---- atas: nama script + buka + baru ----
+        LinearLayout top = Ui.row(this);
+        top.setPadding(dp(12), dp(10), dp(12), dp(4));
         nameEt = new EditText(this);
         nameEt.setHint("nama script");
         nameEt.setSingleLine(true);
-        top.addView(nameEt, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        top.addView(btn("📂 Buka", v -> openDialog()));
-        top.addView(btn("＋ Baru", v -> {
+        nameEt.setTextSize(17);
+        nameEt.setTextColor(Ui.TEXT);
+        top.addView(nameEt, Ui.weight(1f));
+        TextView open = Ui.button(this, "📂", Ui.CARD, Ui.TEXT, v -> openDialog());
+        open.setLayoutParams(new LinearLayout.LayoutParams(dp(52), dp(52)));
+        top.addView(open);
+        Ui.gap(open, 8, 0);
+        TextView neu = Ui.button(this, "＋", Ui.CARD, Ui.TEXT, v -> {
             nameEt.setText("script_baru");
             codeEt.setText(EXAMPLE);
-        }));
+        });
+        neu.setLayoutParams(new LinearLayout.LayoutParams(dp(52), dp(52)));
+        top.addView(neu);
+        Ui.gap(neu, 8, 0);
         root.addView(top);
 
-        LinearLayout quick = scrollRow(root);
+        // ---- chip sisip perintah ----
+        HorizontalScrollView hs = new HorizontalScrollView(this);
+        hs.setHorizontalScrollBarEnabled(false);
+        LinearLayout quick = Ui.row(this);
+        quick.setPadding(dp(12), dp(4), dp(12), dp(6));
+        hs.addView(quick);
+        root.addView(hs);
         String[][] snippets = {
+                {"IF IMAGE", "IF IMAGE : nama_gambar : 92"},
+                {"TAP IMAGE", "TAP IMAGE : nama_gambar : 92"},
+                {"ENDIF", "ENDIF"},
+                {"DELAY", "DELAY : 500"},
                 {"TAP", "TAP : 540 : 1200"},
                 {"SWIPE", "SWIPE : 540 : 1600 : 540 : 600 : 300"},
-                {"DELAY", "DELAY : 500"},
-                {"IF IMAGE", "IF IMAGE : nama_gambar : 92"},
-                {"IF NOT", "IF NOT IMAGE : nama_gambar : 92"},
-                {"ELSE", "ELSE"},
-                {"ENDIF", "ENDIF"},
-                {"TAP IMAGE", "TAP IMAGE : nama_gambar : 92"},
-                {"WAIT IMAGE", "WAIT IMAGE : nama_gambar : 92 : 10000"},
                 {"LABEL", "LABEL : Ulang"},
                 {"GOTO", "GOTO : Ulang"},
+                {"IF NOT", "IF NOT IMAGE : nama_gambar : 92"},
+                {"ELSE", "ELSE"},
+                {"WAIT IMAGE", "WAIT IMAGE : nama_gambar : 92 : 10000"},
                 {"BACK", "BACK"},
                 {"HOME", "HOME"},
                 {"STOP", "STOP"},
         };
-        for (final String[] sn : snippets) quick.addView(btn(sn[0], v -> insertLine(sn[1])));
+        for (final String[] sn : snippets) {
+            TextView c = Ui.chip(this, sn[0], v -> insertLine(sn[1]));
+            quick.addView(c);
+            Ui.gap(c, 0, 8);
+            c.setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(40)));
+            Ui.gap(c, 0, 8);
+        }
 
+        // ---- editor ----
         codeEt = new EditText(this);
         codeEt.setTypeface(Typeface.MONOSPACE);
         codeEt.setTextSize(13);
+        codeEt.setTextColor(Ui.TEXT);
         codeEt.setGravity(Gravity.TOP | Gravity.START);
         codeEt.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE
                 | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         codeEt.setHorizontallyScrolling(true);
-        root.addView(codeEt, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+        codeEt.setBackground(Ui.round(Ui.CARD, dp(16)));
+        codeEt.setPadding(dp(14), dp(12), dp(14), dp(12));
+        LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f);
+        elp.setMargins(dp(12), dp(2), dp(12), dp(10));
+        root.addView(codeEt, elp);
 
-        LinearLayout act = scrollRow(root);
-        act.addView(btn("💾 Simpan", v -> {
+        // ---- bar bawah (mudah dijangkau jempol) ----
+        LinearLayout bottom = Ui.bottomBar(this);
+        LinearLayout r1 = Ui.row(this);
+        TextView save = Ui.button(this, "💾", Ui.GRAY_SOFT, Ui.TEXT, v -> {
             if (save()) toast("Tersimpan");
-        }));
-        act.addView(btn("▶ Jalankan", v -> run()));
-        act.addView(btn("⏹ Stop", v -> {
+        });
+        save.setContentDescription("Simpan");
+        r1.addView(save, Ui.weight(1f));
+        TextView stop = Ui.button(this, "⏹ Stop", Ui.RED_SOFT, Ui.RED, v -> {
             if (MacroService.instance != null) MacroService.instance.stopAll();
-        }));
-        act.addView(btn("🪟 Panel", v -> {
-            if (MacroService.instance == null) {
-                toast("Aktifkan layanan aksesibilitas dulu");
-                return;
-            }
-            MacroService.instance.showPanel();
-            moveTaskToBack(true);
-        }));
+        });
+        r1.addView(stop, Ui.weight(1.5f));
+        Ui.gap(stop, 8, 0);
+        TextView play = Ui.button(this, "▶  Jalankan", Ui.GREEN, 0xFFFFFFFF, v -> run());
+        play.setTextSize(17);
+        r1.addView(play, Ui.weight(2.5f));
+        Ui.gap(play, 8, 0);
+        bottom.addView(r1);
 
-        LinearLayout more = scrollRow(root);
-        more.addView(btn("📷 Izin Layar", v -> requestCapture()));
-        more.addView(btn("📥 Impor .mcr", v -> pickMcr()));
-        more.addView(btn("🖼 Gambar", v -> startActivityForResult(new Intent(this, ImagesActivity.class), REQ_IMAGES)));
-        more.addView(btn("❔ Bantuan", v -> new AlertDialog.Builder(this)
-                .setTitle("Bantuan Script").setMessage(HELP).setPositiveButton("OK", null).show()));
-        more.addView(btn("🗑 Hapus", v -> deleteCurrent()));
+        LinearLayout r2 = Ui.row(this);
+        TextView img = Ui.button(this, "🖼 Gambar", Ui.PRIMARY_SOFT, Ui.PRIMARY,
+                v -> startActivityForResult(new Intent(this, ImagesActivity.class), REQ_IMAGES));
+        r2.addView(img, Ui.weight(1f));
+        TextView imp = Ui.button(this, "📥 Impor", Ui.PRIMARY_SOFT, Ui.PRIMARY, v -> pickMcr());
+        r2.addView(imp, Ui.weight(1f));
+        Ui.gap(imp, 8, 0);
+        TextView more = Ui.button(this, "⋯ Lainnya", Ui.GRAY_SOFT, Ui.TEXT, v -> moreMenu());
+        r2.addView(more, Ui.weight(1f));
+        Ui.gap(more, 8, 0);
+        LinearLayout.LayoutParams r2lp = Ui.fullWidth(this, 8);
+        bottom.addView(r2, r2lp);
+        root.addView(bottom, Ui.fullWidth(this, 0));
 
         setContentView(root);
 
@@ -182,6 +219,27 @@ public class ScriptActivity extends Activity {
             nameEt.setText("contoh");
             codeEt.setText(EXAMPLE);
         }
+    }
+
+    private void moreMenu() {
+        final String[] items = {"📷  Izin rekam layar", "🫧  Tampilkan panel melayang", "❔  Bantuan perintah", "🗑  Hapus script ini"};
+        new AlertDialog.Builder(this)
+                .setTitle("Lainnya")
+                .setItems(items, (d, i) -> {
+                    if (i == 0) requestCapture();
+                    else if (i == 1) {
+                        if (MacroService.instance == null) {
+                            toast("Aktifkan layanan aksesibilitas dulu");
+                            return;
+                        }
+                        MacroService.instance.showPanel();
+                        moveTaskToBack(true);
+                    } else if (i == 2) {
+                        new AlertDialog.Builder(this).setTitle("Bantuan Script").setMessage(HELP)
+                                .setPositiveButton("OK", null).show();
+                    } else deleteCurrent();
+                })
+                .show();
     }
 
     private void insertLine(String line) {
