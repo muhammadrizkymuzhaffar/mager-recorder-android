@@ -432,8 +432,20 @@ public class MacroService extends AccessibilityService {
     }
 
     private class RecordView extends View {
-        private final List<float[]> pts = new ArrayList<>();
+        private final List<float[]> pts = new ArrayList<>();   // {x, y, t(ms dari down)}
         private long downAt;
+        private boolean down;
+        private float curX, curY;
+        private final Runnable sampler = new Runnable() {
+            @Override public void run() {
+                if (!down) return;
+                long t = SystemClock.uptimeMillis() - downAt;
+                float[] last = pts.isEmpty() ? null : pts.get(pts.size() - 1);
+                // tambah titik berkala agar "tahan" di satu posisi ikut terekam
+                if (last == null || t - last[2] >= 45) pts.add(new float[]{curX, curY, t});
+                h.postDelayed(this, 50);
+            }
+        };
 
         RecordView(Context c) {
             super(c);
@@ -444,32 +456,41 @@ public class MacroService extends AccessibilityService {
         public boolean onTouchEvent(MotionEvent e) {
             float x = e.getRawX();
             float y = e.getRawY();
+            curX = x;
+            curY = y;
             switch (e.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
                     pts.clear();
                     downAt = SystemClock.uptimeMillis();
-                    pts.add(new float[]{x, y});
+                    down = true;
+                    pts.add(new float[]{x, y, 0});
+                    h.postDelayed(sampler, 50);
                     break;
                 case MotionEvent.ACTION_MOVE:
                     if (!pts.isEmpty()) {
                         float[] last = pts.get(pts.size() - 1);
-                        if (Math.hypot(x - last[0], y - last[1]) > dp(6)) pts.add(new float[]{x, y});
+                        if (Math.hypot(x - last[0], y - last[1]) > dp(4))
+                            pts.add(new float[]{x, y, (float) (SystemClock.uptimeMillis() - downAt)});
                     }
                     break;
                 case MotionEvent.ACTION_UP:
+                    down = false;
+                    h.removeCallbacks(sampler);
                     if (pts.isEmpty()) break;
-                    float[] last = pts.get(pts.size() - 1);
-                    if (Math.hypot(x - last[0], y - last[1]) > 1) pts.add(new float[]{x, y});
                     long now = SystemClock.uptimeMillis();
+                    pts.add(new float[]{x, y, (float) (now - downAt)});
                     MacroStore.Step s = new MacroStore.Step();
                     s.type = "gesture";
                     s.delay = Math.max(0, downAt - lastTime);
                     s.duration = Math.max(1, now - downAt);
-                    s.xs = new float[pts.size()];
-                    s.ys = new float[pts.size()];
-                    for (int i = 0; i < pts.size(); i++) {
+                    int n = pts.size();
+                    s.xs = new float[n];
+                    s.ys = new float[n];
+                    s.ts = new long[n];
+                    for (int i = 0; i < n; i++) {
                         s.xs[i] = pts.get(i)[0];
                         s.ys[i] = pts.get(i)[1];
+                        s.ts[i] = (long) pts.get(i)[2];
                     }
                     lastTime = now;
                     recSteps.add(s);
@@ -478,6 +499,8 @@ public class MacroService extends AccessibilityService {
                     passThrough(s);
                     break;
                 case MotionEvent.ACTION_CANCEL:
+                    down = false;
+                    h.removeCallbacks(sampler);
                     pts.clear();
                     break;
                 default:
@@ -561,6 +584,10 @@ public class MacroService extends AccessibilityService {
             h.post(next);
             return;
         }
+        if (s.ts != null && s.ts.length == s.xs.length && s.xs.length >= 2) {
+            dispatchTimed(s, speed, () -> h.post(next));
+            return;
+        }
         boolean ok = false;
         try {
             ok = dispatchGesture(buildGesture(s, speed), new GestureResultCallback() {
@@ -569,6 +596,58 @@ public class MacroService extends AccessibilityService {
             }, null);
         } catch (Exception ignored) { }
         if (!ok) h.post(next);
+    }
+
+    // ---- Putar ulang gesture dgn timing asli (tahan joystick ikut benar) ----
+    private void dispatchTimed(MacroStore.Step s, float spd, Runnable onDone) {
+        if (spd <= 0) spd = 1f;
+        java.util.List<long[]> segs = new ArrayList<>(); // {x0,y0,x1,y1,durMs} (koordinat dibulatkan)
+        int n = s.xs.length;
+        float cx = s.xs[0], cy = s.ys[0];
+        for (int i = 1; i < n; i++) {
+            long dt = (long) ((s.ts[i] - s.ts[i - 1]) / spd);
+            if (dt < 1) dt = 1;
+            float nx = s.xs[i], ny = s.ys[i];
+            boolean hold = Math.hypot(nx - cx, ny - cy) < 2;
+            // gabung tahanan berurutan jadi satu segmen
+            if (hold && !segs.isEmpty()) {
+                long[] prev = segs.get(segs.size() - 1);
+                if (prev[0] == prev[2] && prev[1] == prev[3]) { // segmen sebelumnya juga tahan
+                    prev[4] += dt;
+                    continue;
+                }
+            }
+            segs.add(new long[]{(long) cx, (long) cy, (long) nx, (long) ny, dt});
+            cx = nx; cy = ny;
+        }
+        if (segs.isEmpty()) { onDone.run(); return; }
+        dispatchSeg(0, null, segs, onDone);
+    }
+
+    private void dispatchSeg(final int i, final GestureDescription.StrokeDescription prev,
+                             final java.util.List<long[]> segs, final Runnable onDone) {
+        if (!playing && !scriptRunning && !recording) { onDone.run(); return; }
+        long[] g = segs.get(i);
+        final boolean more = i < segs.size() - 1;
+        Path p = new Path();
+        p.moveTo(g[0], g[1]);
+        if (g[0] == g[2] && g[1] == g[3]) p.lineTo(g[0] + 0.5f, g[1]); // tahan: garis sangat pendek
+        else p.lineTo(g[2], g[3]);
+        long dur = Math.min(Math.max(1, g[4]), GestureDescription.getMaxGestureDuration());
+        GestureDescription.StrokeDescription sd = (prev == null)
+                ? new GestureDescription.StrokeDescription(p, 0, dur, more)
+                : prev.continueStroke(p, 0, dur, more);
+        GestureDescription gd = new GestureDescription.Builder().addStroke(sd).build();
+        boolean ok = false;
+        try {
+            ok = dispatchGesture(gd, new GestureResultCallback() {
+                @Override public void onCompleted(GestureDescription x) {
+                    if (more) dispatchSeg(i + 1, sd, segs, onDone); else onDone.run();
+                }
+                @Override public void onCancelled(GestureDescription x) { onDone.run(); }
+            }, null);
+        } catch (Exception e) { ok = false; }
+        if (!ok) onDone.run();
     }
 
     // ---------------- Ambil gambar acuan (📷) ----------------
@@ -673,6 +752,30 @@ public class MacroService extends AccessibilityService {
             if (!ok) latch.countDown();
         });
         latch.await(st.duration + 3000, TimeUnit.MILLISECONDS);
+    }
+
+    /** Tekan-tahan di satu titik selama ms (untuk joystick arah). */
+    public void holdSync(float x, float y, long ms) throws InterruptedException {
+        ms = Math.max(1, Math.min(ms, GestureDescription.getMaxGestureDuration()));
+        Path p = new Path();
+        p.moveTo(Math.max(0, x), Math.max(0, y));
+        p.lineTo(Math.max(0, x) + 0.5f, Math.max(0, y));
+        final GestureDescription gd = new GestureDescription.Builder()
+                .addStroke(new GestureDescription.StrokeDescription(p, 0, ms)).build();
+        shotPx = null;
+        final CountDownLatch latch = new CountDownLatch(1);
+        final long wait = ms;
+        h.post(() -> {
+            boolean ok = false;
+            try {
+                ok = dispatchGesture(gd, new GestureResultCallback() {
+                    @Override public void onCompleted(GestureDescription g) { latch.countDown(); }
+                    @Override public void onCancelled(GestureDescription g) { latch.countDown(); }
+                }, null);
+            } catch (Exception ignored) { }
+            if (!ok) latch.countDown();
+        });
+        latch.await(wait + 2000, TimeUnit.MILLISECONDS);
     }
 
     public void doGlobal(String op) {

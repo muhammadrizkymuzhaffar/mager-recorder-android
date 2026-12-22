@@ -140,6 +140,12 @@ public class ScriptEngine {
                     pc++;
                     break;
                 }
+                case "HOLD": {
+                    int x = num(c, 0, 0), y = num(c, 1, 0), ms = num(c, 2, 1000);
+                    s.holdSync(x, y, ms);
+                    pc++;
+                    break;
+                }
                 case "BACK":
                 case "HOME":
                 case "RECENTS":

@@ -24,6 +24,7 @@ public class MacroStore {
         public long duration;           // lama sentuhan (ms)
         public float[] xs = new float[0];
         public float[] ys = new float[0];
+        public long[] ts = new long[0];   // waktu (ms dari awal sentuhan) tiap titik; untuk putar-ulang tahan joystick
 
         public String describe() {
             if ("back".equals(type)) return "Tombol Kembali";
@@ -89,6 +90,11 @@ public class MacroStore {
                             s.xs[k] = (float) xs.getDouble(k);
                             s.ys[k] = (float) ys.getDouble(k);
                         }
+                        JSONArray tsa = so.optJSONArray("ts");
+                        if (tsa != null && tsa.length() == len) {
+                            s.ts = new long[len];
+                            for (int k = 0; k < len; k++) s.ts[k] = tsa.getLong(k);
+                        }
                     }
                     m.steps.add(s);
                 }
@@ -120,6 +126,11 @@ public class MacroStore {
                     }
                     so.put("xs", xs);
                     so.put("ys", ys);
+                    if (s.ts != null && s.ts.length == s.xs.length) {
+                        JSONArray tsa = new JSONArray();
+                        for (int k = 0; k < s.ts.length; k++) tsa.put(s.ts[k]);
+                        so.put("ts", tsa);
+                    }
                     st.put(so);
                 }
                 o.put("steps", st);

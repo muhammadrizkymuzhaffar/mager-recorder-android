@@ -52,6 +52,7 @@ public class ScriptActivity extends Activity {
             + "DELAY : ms — tunggu (1000 = 1 detik)\n"
             + "TAP : x : y [: lama_ms] — ketuk\n"
             + "SWIPE : x1 : y1 : x2 : y2 [: ms] — geser\n"
+            + "HOLD : x : y [: ms] — tekan-tahan di satu titik (mis. joystick)\n"
             + "BACK / HOME / RECENTS — tombol sistem\n\n"
             + "IF IMAGE : gambar [: mirip%] — kalau gambar ada di layar\n"
             + "IF NOT IMAGE : gambar [: mirip%] — kalau TIDAK ada\n"
@@ -143,6 +144,7 @@ public class ScriptActivity extends Activity {
                 {"DELAY", "DELAY : 500"},
                 {"TAP", "TAP : 540 : 1200"},
                 {"SWIPE", "SWIPE : 540 : 1600 : 540 : 600 : 300"},
+                {"HOLD", "HOLD : 345 : 520 : 2000"},
                 {"LABEL", "LABEL : Ulang"},
                 {"GOTO", "GOTO : Ulang"},
                 {"IF NOT", "IF NOT IMAGE : nama_gambar : 92"},
